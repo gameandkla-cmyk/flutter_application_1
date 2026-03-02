@@ -7,12 +7,14 @@ class EqGraph extends StatefulWidget {
   final List<EqBand> bands;
   final Function(List<EqBand>) onBandsChanged;
   final bool interactive;
+  final String filterType; // เพิ่มตรงนี้
 
   const EqGraph({
     Key? key,
     required this.bands,
     required this.onBandsChanged,
     this.interactive = true,
+    this.filterType = 'bell', // ค่า default
   }) : super(key: key);
 
   @override
@@ -110,6 +112,7 @@ class _EqGraphState extends State<EqGraph> {
               painter: EqPainter(
                 bands: widget.bands,
                 size: size,
+                filterType: widget.filterType, // ส่ง filterType ไปด้วย
               ),
               size: size,
             ),

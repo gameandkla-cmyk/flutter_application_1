@@ -5,10 +5,14 @@ import 'dart:math';
 class EqPainter extends CustomPainter {
   final List<EqBand> bands;
   final Size size;
+  final String filterType;
 
-  EqPainter({required this.bands, required this.size});
+  EqPainter({
+    required this.bands,
+    required this.size,
+    this.filterType = 'bell',
+  });
 
-  // แปลง frequency เป็นตำแหน่ง X บนหน้าจอ (Logarithmic Scale)
   double freqToX(double freq) {
     double logMin = log(20);
     double logMax = log(20000);
@@ -16,12 +20,10 @@ class EqPainter extends CustomPainter {
     return (logFreq - logMin) / (logMax - logMin) * size.width;
   }
 
-  // แปลง gain เป็นตำแหน่ง Y บนหน้าจอ
   double gainToY(double gain) {
     return (1 - (gain + 12) / 24) * size.height;
   }
 
-  // แปลงตำแหน่ง X กลับเป็น frequency
   static double xToFreq(double x, double width) {
     double logMin = log(20);
     double logMax = log(20000);
@@ -29,9 +31,51 @@ class EqPainter extends CustomPainter {
     return exp(logFreq).clamp(20.0, 20000.0);
   }
 
-  // แปลงตำแหน่ง Y กลับเป็น gain
   static double yToGain(double y, double height) {
     return ((1 - y / height) * 24 - 12).clamp(-12.0, 12.0);
+  }
+
+  // คำนวณ gain ตาม filter type
+  double _calculateTotalGain(double freq) {
+    double totalGain = 0;
+
+    for (EqBand band in bands) {
+      double logFreq = log(freq);
+      double logCenter = log(band.frequency);
+      double distance = logFreq - logCenter;
+
+      switch (filterType) {
+        case 'lowpass':
+          // ความถี่ต่ำกว่า cutoff ผ่าน สูงกว่าถูกตัด
+          if (freq <= band.frequency) {
+            totalGain += 0;
+          } else {
+            double octaves = (logFreq - logCenter) / log(2);
+            totalGain += (-12 * octaves).clamp(-12.0, 0.0);
+          }
+          break;
+
+        case 'highpass':
+          // ความถี่สูงกว่า cutoff ผ่าน ต่ำกว่าถูกตัด
+          if (freq >= band.frequency) {
+            totalGain += 0;
+          } else {
+            double octaves = (logCenter - logFreq) / log(2);
+            totalGain += (-12 * octaves).clamp(-12.0, 0.0);
+          }
+          break;
+
+        case 'bell':
+        case 'multi':
+        default:
+          // Bell curve ปกติ
+          double influence = band.gain * exp(-distance * distance * band.q * 2);
+          totalGain += influence;
+          break;
+      }
+    }
+
+    return totalGain.clamp(-12.0, 12.0);
   }
 
   @override
@@ -42,20 +86,17 @@ class EqPainter extends CustomPainter {
     _drawNodes(canvas, size);
   }
 
-  // วาด Grid เส้นตาราง
   void _drawGrid(Canvas canvas, Size size) {
     final paint = Paint()
       ..color = Colors.white.withOpacity(0.1)
       ..strokeWidth = 1;
 
-    // เส้นแนวนอน dB
     List<double> dbLines = [-12, -6, 0, 6, 12];
     for (double db in dbLines) {
       double y = gainToY(db);
       canvas.drawLine(Offset(0, y), Offset(size.width, y), paint);
     }
 
-    // เส้นแนวตั้ง frequency
     List<double> freqLines = [
       20, 50, 100, 200, 500,
       1000, 2000, 5000, 10000, 20000
@@ -66,14 +107,12 @@ class EqPainter extends CustomPainter {
     }
   }
 
-  // วาด Labels ตัวเลข
   void _drawLabels(Canvas canvas, Size size) {
     final textStyle = TextStyle(
       color: Colors.white.withOpacity(0.5),
       fontSize: 10,
     );
 
-    // Labels แกน X (frequency)
     Map<double, String> freqLabels = {
       20: '20',
       50: '50',
@@ -92,7 +131,6 @@ class EqPainter extends CustomPainter {
       _drawText(canvas, label, Offset(x - 10, size.height - 15), textStyle);
     });
 
-    // Labels แกน Y (dB)
     Map<double, String> dbLabels = {
       12: '+12',
       6: '+6',
@@ -107,7 +145,6 @@ class EqPainter extends CustomPainter {
     });
   }
 
-  // วาด EQ Curve
   void _drawCurve(Canvas canvas, Size size) {
     final paint = Paint()
       ..color = Colors.yellow
@@ -133,30 +170,16 @@ class EqPainter extends CustomPainter {
     canvas.drawPath(path, paint);
   }
 
-  // คำนวณ gain รวมของทุก band ที่ความถี่นั้น
-  double _calculateTotalGain(double freq) {
-    double totalGain = 0;
-    for (EqBand band in bands) {
-      double distance = (log(freq) - log(band.frequency)).abs();
-      double influence = band.gain * exp(-distance * band.q * 2);
-      totalGain += influence;
-    }
-    return totalGain.clamp(-12.0, 12.0);
-  }
-
-  // วาด Node วงกลม
   void _drawNodes(Canvas canvas, Size size) {
     for (EqBand band in bands) {
       double x = freqToX(band.frequency);
       double y = gainToY(band.gain);
 
-      // วงกลมด้านนอก
       final outerPaint = Paint()
         ..color = Colors.white.withOpacity(0.3)
         ..style = PaintingStyle.fill;
       canvas.drawCircle(Offset(x, y), 14, outerPaint);
 
-      // วงกลมด้านใน
       final innerPaint = Paint()
         ..color = Colors.orange
         ..style = PaintingStyle.fill;

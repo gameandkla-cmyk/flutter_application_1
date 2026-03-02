@@ -8,15 +8,15 @@ import '../widgets/audio_player.dart';
 import 'result_screen.dart';
 
 class GameScreen extends StatefulWidget {
-  const GameScreen({Key? key}) : super(key: key);
+  const GameScreen({super.key});
 
   @override
   State<GameScreen> createState() => _GameScreenState();
 }
 
 class _GameScreenState extends State<GameScreen> {
-  late List<EqBand> _userBands; // EQ bands ของผู้เล่น
-  bool _showAnswer = false;     // แสดงเฉลยหรือยัง
+  late List<EqBand> _userBands;
+  bool _showAnswer = false;
 
   @override
   void initState() {
@@ -24,24 +24,24 @@ class _GameScreenState extends State<GameScreen> {
     _initUserBands();
   }
 
-  // สร้าง bands เริ่มต้นของผู้เล่น (เส้นตรงที่ 0 dB)
   void _initUserBands() {
     final gameProvider = Provider.of<GameProvider>(context, listen: false);
     final currentLevel = _getCurrentLevel(gameProvider);
 
     setState(() {
-      _userBands = currentLevel.answer.map((band) {
-        return EqBand(
-          frequency: band.frequency,
-          gain: 0,  // เริ่มที่ 0 dB
-          q: band.q,
-        );
-      }).toList();
+      _userBands = List<EqBand>.from(
+        currentLevel.answer.map((band) {
+          return EqBand(
+            frequency: (band as EqBand).frequency,
+            gain: 0,
+            q: band.q,
+          );
+        }).toList(),
+      );
       _showAnswer = false;
     });
   }
 
-  // ดึง level ปัจจุบัน
   dynamic _getCurrentLevel(GameProvider gameProvider) {
     final soundType = gameProvider.state.selectedSound;
     final levelIndex = gameProvider.state.currentLevel - 1;
@@ -49,32 +49,31 @@ class _GameScreenState extends State<GameScreen> {
     return levels[levelIndex];
   }
 
-  // กด Confirm ส่งคำตอบ
   void _confirmAnswer() {
     final gameProvider = Provider.of<GameProvider>(context, listen: false);
     final currentLevel = _getCurrentLevel(gameProvider);
 
-    // คำนวณคะแนน
     int score = gameProvider.calculateScore(
-      currentLevel.answer,
+      List<EqBand>.from(currentLevel.answer),
       _userBands,
     );
 
-    // เพิ่มคะแนน
     gameProvider.addScore(score);
     gameProvider.completeLevel();
 
-    // แสดงเฉลย
     setState(() => _showAnswer = true);
 
-    // แสดง Dialog ผลคะแนน
     showDialog(
       context: context,
       barrierDismissible: false,
       builder: (context) => AlertDialog(
         backgroundColor: const Color(0xFF1A1A2E),
         title: Text(
-          score >= 80 ? '🎉 ยอดเยี่ยม!' : score >= 50 ? '👍 ดีมาก!' : '💪 ลองใหม่อีกครั้ง!',
+          score >= 80
+              ? '🎉 ยอดเยี่ยม!'
+              : score >= 50
+                  ? '👍 ดีมาก!'
+                  : '💪 ลองใหม่อีกครั้ง!',
           style: const TextStyle(color: Colors.white),
           textAlign: TextAlign.center,
         ),
@@ -99,7 +98,6 @@ class _GameScreenState extends State<GameScreen> {
           ],
         ),
         actions: [
-          // ปุ่มไป level ถัดไป
           TextButton(
             onPressed: () {
               Navigator.pop(context);
@@ -115,18 +113,15 @@ class _GameScreenState extends State<GameScreen> {
     );
   }
 
-  // ไป level ถัดไปหรือจบเกม
   void _goNextLevel(GameProvider gameProvider) {
     final levels = Levels.getLevels(gameProvider.state.selectedSound);
 
     if (gameProvider.state.currentLevel >= levels.length) {
-      // จบทุก level แล้ว ไปหน้า result
       Navigator.pushReplacement(
         context,
         MaterialPageRoute(builder: (context) => const ResultScreen()),
       );
     } else {
-      // ไป level ถัดไป
       gameProvider.nextLevel();
       _initUserBands();
     }
@@ -162,7 +157,6 @@ class _GameScreenState extends State<GameScreen> {
         padding: const EdgeInsets.all(16.0),
         child: Column(
           children: [
-            // คำอธิบาย level
             Container(
               width: double.infinity,
               padding: const EdgeInsets.all(12),
@@ -179,7 +173,6 @@ class _GameScreenState extends State<GameScreen> {
 
             const SizedBox(height: 16),
 
-            // EQ Graph ของผู้เล่น
             Expanded(
               child: EqGraph(
                 bands: _userBands,
@@ -187,12 +180,12 @@ class _GameScreenState extends State<GameScreen> {
                   setState(() => _userBands = newBands);
                 },
                 interactive: !_showAnswer,
+                filterType: currentLevel.filterType,
               ),
             ),
 
             const SizedBox(height: 16),
 
-            // ปุ่มเล่นเสียง
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceEvenly,
               children: [
@@ -206,7 +199,6 @@ class _GameScreenState extends State<GameScreen> {
 
             const SizedBox(height: 16),
 
-            // ปุ่ม Confirm
             if (!_showAnswer)
               SizedBox(
                 width: double.infinity,
